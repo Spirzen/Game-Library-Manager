@@ -5,15 +5,38 @@ import { getSettings } from './settings'
 let rpcClient: any = null
 let connected = false
 
-async function getClient(): Promise<typeof rpcClient> {
+type DiscordRpcModule = {
+  Client?: new (opts: { transport: string }) => DiscordRpcClient
+  default?: { Client?: new (opts: { transport: string }) => DiscordRpcClient }
+}
+
+interface DiscordRpcClient {
+  login(opts: { clientId: string }): Promise<void>
+  setActivity(activity: object): Promise<void>
+  clearActivity(): Promise<void>
+  destroy(): Promise<void>
+  on(event: string, fn: () => void): void
+}
+
+function loadDiscordRpcModule(): DiscordRpcModule | null {
+  try {
+    // CJS require — dynamic import() breaks in packaged Electron main
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('discord-rpc') as DiscordRpcModule
+  } catch {
+    return null
+  }
+}
+
+async function getClient(): Promise<DiscordRpcClient | null> {
   const settings = getSettings()
   if (!settings.discordEnabled || !settings.discordClientId?.trim()) return null
 
   if (rpcClient && connected) return rpcClient
 
   try {
-    const RPC = await import('discord-rpc')
-    const Client = RPC.default?.Client ?? RPC.Client
+    const RPC = loadDiscordRpcModule()
+    const Client = RPC?.default?.Client ?? RPC?.Client
     if (!Client) return null
 
     const client = new Client({ transport: 'ipc' })

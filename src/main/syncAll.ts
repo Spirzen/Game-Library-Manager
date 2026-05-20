@@ -22,13 +22,18 @@ export async function syncAllLibraries(): Promise<SyncAllResult> {
     }
   }
 
+  const mergeOpts = { updateExisting: true as const }
   const epic = integrations.epic
-    ? mergeStoreGames(await scanEpicInstalled())
+    ? mergeStoreGames(await scanEpicInstalled(), mergeOpts)
     : emptyStore()
-  const gog = integrations.gog ? mergeStoreGames(await scanGogInstalled()) : emptyStore()
-  const xbox = integrations.xbox ? mergeStoreGames(await scanXboxInstalled()) : emptyStore()
+  const gog = integrations.gog
+    ? mergeStoreGames(await scanGogInstalled(), mergeOpts)
+    : emptyStore()
+  const xbox = integrations.xbox
+    ? mergeStoreGames(await scanXboxInstalled(), mergeOpts)
+    : emptyStore()
   const ubisoft = integrations.ubisoft
-    ? mergeStoreGames(await scanUbisoftInstalled())
+    ? mergeStoreGames(await scanUbisoftInstalled(), mergeOpts)
     : emptyStore()
 
   return { steam, steamError, epic, gog, xbox, ubisoft }

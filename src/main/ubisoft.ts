@@ -1,7 +1,7 @@
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { createStoreDraft, findMainExecutable, type StoreGameDraft } from './scanUtils'
-import { queryRegistryTree } from './registry'
+import { queryRegistryChildren } from './registry'
 import { readdir, stat } from 'fs/promises'
 
 const REG_PATHS = [
@@ -22,10 +22,8 @@ async function scanUbisoftRegistry(): Promise<StoreGameDraft[]> {
   const seen = new Set<string>()
 
   for (const regPath of REG_PATHS) {
-    const entries = await queryRegistryTree(regPath)
+    const entries = await queryRegistryChildren(regPath)
     for (const entry of entries) {
-      if (!entry.path.includes('\\Installs\\')) continue
-
       const installDir = entry.values.InstallDir ?? entry.values.installDir
       const name =
         entry.values.DisplayName ??

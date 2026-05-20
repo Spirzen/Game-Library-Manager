@@ -1,9 +1,15 @@
 import { readdir, readFile } from 'fs/promises'
 import { join } from 'path'
 import { existsSync } from 'fs'
-import type { Game } from '../shared/types'
+import { createStoreDraft, type StoreGameDraft } from './scanUtils'
 
-const MANIFEST_DIR = join(process.env.ProgramData ?? 'C:\\ProgramData', 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests')
+const MANIFEST_DIR = join(
+  process.env.ProgramData ?? 'C:\\ProgramData',
+  'Epic',
+  'EpicGamesLauncher',
+  'Data',
+  'Manifests'
+)
 
 interface EpicItem {
   DisplayName?: string
@@ -14,15 +20,10 @@ interface EpicItem {
   bIsApplication?: boolean
 }
 
-export function detectEpicManifestsDir(): string | null {
-  if (existsSync(MANIFEST_DIR)) return MANIFEST_DIR
-  return null
-}
-
-export async function scanEpicInstalled(): Promise<Omit<Game, 'id' | 'addedAt'>[]> {
+export async function scanEpicInstalled(): Promise<StoreGameDraft[]> {
   if (!existsSync(MANIFEST_DIR)) return []
 
-  const games: Omit<Game, 'id' | 'addedAt'>[] = []
+  const games: StoreGameDraft[] = []
   let files: string[]
   try {
     files = await readdir(MANIFEST_DIR)
@@ -48,28 +49,21 @@ export async function scanEpicInstalled(): Promise<Omit<Game, 'id' | 'addedAt'>[
     if (data.bIsApplication === false) continue
     const install = data.InstallLocation?.trim()
     const exeRel = data.LaunchExecutable?.trim()
-    const name = data.DisplayName?.trim() || data.AppName
+    const name = data.DisplayName?.trim() || data.AppName?.trim()
     if (!install || !exeRel || !name) continue
 
-    const exePath = join(install, exeRel.replace(/\\/g, '\\'))
+    const exePath = join(install, exeRel.replace(/\//g, '\\'))
     if (!existsSync(exePath)) continue
 
-    games.push({
-      name,
-      executablePath: exePath,
-      installDir: install,
-      source: 'epic',
-      epicCatalogItemId: data.CatalogItemId,
-      favorite: false,
-      hidden: false,
-      status: 'backlog',
-      collectionIds: [],
-      rating: 0,
-      tags: [],
-      launchProfiles: [],
-      playTimeMinutes: 0,
-      playSessions: 0
-    })
+    games.push(
+      createStoreDraft({
+        name,
+        executablePath: exePath,
+        installDir: install,
+        source: 'epic',
+        epicCatalogItemId: data.CatalogItemId
+      })
+    )
   }
 
   return games

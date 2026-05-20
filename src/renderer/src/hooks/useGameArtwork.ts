@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react'
 import type { Game } from '../../../shared/types'
+import { enqueueArtworkRequest } from '../utils/artworkQueue'
 
 const cache = new Map<string, string>()
 
-export function useGameArtwork(game: Game | null): string | null {
+export function useGameArtwork(game: Game | null, enabled = true): string | null {
   const [src, setSrc] = useState<string | null>(() =>
     game?.id ? (cache.get(game.id) ?? null) : null
   )
 
   useEffect(() => {
-    if (!game?.id) {
-      setSrc(null)
+    if (!enabled || !game?.id) {
+      if (!enabled && !cache.has(game?.id ?? '')) setSrc(null)
       return
     }
     if (game.coverPath?.startsWith('data:')) {
+      cache.set(game.id, game.coverPath)
       setSrc(game.coverPath)
       return
     }
@@ -24,7 +26,7 @@ export function useGameArtwork(game: Game | null): string | null {
     }
 
     let cancelled = false
-    window.api.getGameArtwork(game.id).then((url) => {
+    enqueueArtworkRequest(() => window.api.getGameArtwork(game.id)).then((url) => {
       if (cancelled || !url) return
       cache.set(game.id, url)
       setSrc(url)
@@ -32,7 +34,7 @@ export function useGameArtwork(game: Game | null): string | null {
     return () => {
       cancelled = true
     }
-  }, [game?.id, game?.executablePath, game?.coverPath, game?.igdbCoverUrl])
+  }, [enabled, game?.id, game?.executablePath, game?.coverPath, game?.igdbCoverUrl])
 
   return src
 }

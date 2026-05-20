@@ -11,7 +11,7 @@ const defaultSettings: AppSettings = {
   preferSteamProtocol: true,
   discordEnabled: false,
   watchEnabled: true,
-  watchSteamLibraries: true,
+  watchSteamLibraries: false,
   steamLibraryPaths: [],
   integrations: { ...DEFAULT_INTEGRATIONS },
   features: { ...DEFAULT_FEATURES }
@@ -29,7 +29,10 @@ function migrateSettings(raw: Partial<AppSettings>): AppSettings {
   }
   const features = {
     ...DEFAULT_FEATURES,
-    ...(raw.features ?? {})
+    ...(raw.features ?? {}),
+    pruneMissingSteamGames:
+      raw.features?.pruneMissingSteamGames ?? DEFAULT_FEATURES.pruneMissingSteamGames,
+    fastSteamImport: raw.features?.fastSteamImport ?? DEFAULT_FEATURES.fastSteamImport
   }
 
   if (raw.discordEnabled && !raw.features?.discordRpc) {

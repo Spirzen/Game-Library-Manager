@@ -42,8 +42,8 @@ export function resolveLaunch(
     (profile.useSteamLaunch === true ||
       (profile.useSteamLaunch !== false &&
         settings.preferSteamProtocol !== false &&
-        !profile.executablePath &&
-        (!existsSync(exe) || exe.toLowerCase().endsWith('steam.exe'))))
+        !profile.executablePath?.trim() &&
+        (!exe.trim() || !existsSync(exe) || exe.toLowerCase().endsWith('steam.exe'))))
 
   return { game, profile, exe, args, cwd, runAsAdmin, useSteam }
 }

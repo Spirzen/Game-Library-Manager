@@ -1,3 +1,4 @@
+import { memo, useEffect, useRef, useState } from 'react'
 import type { Game } from '../../../shared/types'
 import { GAME_SOURCE_LABELS, GAME_STATUS_LABELS } from '../../../shared/types'
 import { useGameArtwork } from '../hooks/useGameArtwork'
@@ -13,7 +14,7 @@ interface Props {
   onContextMenu: (game: Game, e: React.MouseEvent) => void
 }
 
-export function GameCard({
+function GameCardInner({
   game,
   onSelect,
   onLaunch,
@@ -21,11 +22,34 @@ export function GameCard({
   onRemove,
   onContextMenu
 }: Props) {
-  const artwork = useGameArtwork(game)
+  const rootRef = useRef<HTMLElement>(null)
+  const [artworkEnabled, setArtworkEnabled] = useState(false)
+  const artwork = useGameArtwork(game, artworkEnabled)
   const initial = game.name.charAt(0).toUpperCase()
+
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el) return
+    if (typeof IntersectionObserver === 'undefined') {
+      setArtworkEnabled(true)
+      return
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setArtworkEnabled(true)
+          io.disconnect()
+        }
+      },
+      { rootMargin: '160px 0px', threshold: 0.01 }
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [game.id])
 
   return (
     <article
+      ref={rootRef}
       className={`game-card ${game.hidden ? 'game-card-hidden' : ''}`}
       onClick={() => onSelect(game)}
       onContextMenu={(e) => {
@@ -46,12 +70,14 @@ export function GameCard({
       </button>
       <div className="game-card-cover">
         {artwork ? (
-          <img src={artwork} alt="" />
+          <img src={artwork} alt="" loading="lazy" decoding="async" />
         ) : (
           <span>{initial}</span>
         )}
         <span className="source-tag">{GAME_SOURCE_LABELS[game.source]}</span>
-        <span className={`status-tag status-${game.status}`}>{GAME_STATUS_LABELS[game.status]}</span>
+        {game.status !== 'backlog' && (
+          <span className={`status-tag status-${game.status}`}>{GAME_STATUS_LABELS[game.status]}</span>
+        )}
       </div>
       <div className="game-card-body">
         <div className="game-card-title" title={game.name}>
@@ -102,3 +128,5 @@ export function GameCard({
     </article>
   )
 }
+
+export const GameCard = memo(GameCardInner)

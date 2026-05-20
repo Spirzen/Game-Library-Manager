@@ -11,6 +11,7 @@ import { ContextMenu, type ContextMenuItem } from './components/ContextMenu'
 import { LaunchProfilesModal } from './components/LaunchProfilesModal'
 import { Sidebar, type View } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
+import { LibraryFilters } from './components/LibraryFilters'
 import { RandomOverlay } from './components/RandomOverlay'
 import { SettingsModal } from './components/SettingsModal'
 import { StatsPanel } from './components/StatsPanel'
@@ -20,8 +21,13 @@ import { AmbientBackground } from './components/AmbientBackground'
 import { DropOverlay } from './components/DropOverlay'
 import { BigPicture } from './components/BigPicture'
 import type { Game, GameStatus, RandomFilters, SortMode } from '../../shared/types'
-import { GAME_STATUS_LABELS } from '../../shared/types'
-import { collectAllTags, gameHasTag } from './utils/tags'
+import { GAME_STATUS_LABELS, STORE_INTEGRATION_LABELS } from '../../shared/types'
+import { collectAllTags, gameHasTag, toggleGameTag } from './utils/tags'
+import {
+  gameMatchesCollectionFilter,
+  gameMatchesSourceFilter,
+  type LibrarySourceFilter
+} from './utils/filters'
 import { useAppSettings } from './hooks/useAppSettings'
 
 export default function App() {
@@ -44,7 +50,8 @@ export default function App() {
   const searchRef = useRef<HTMLInputElement>(null)
 
   const [view, setView] = useState<View>('all')
-  const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null)
+  const [collectionFilter, setCollectionFilter] = useState<string | null>(null)
+  const [sourceFilter, setSourceFilter] = useState<LibrarySourceFilter | null>(null)
   const [statusFilter, setStatusFilter] = useState<GameStatus | null>(null)
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -63,6 +70,12 @@ export default function App() {
     x: number
     y: number
     items: ContextMenuItem[]
+    tagsSection?: {
+      gameTags: string[]
+      allTags: string[]
+      onToggleTag: (tag: string) => void
+      onAddTag: (tag: string) => void
+    }
   } | null>(null)
 
   const selectedGame = selectedId ? getGameById(selectedId) : null
@@ -70,27 +83,32 @@ export default function App() {
 
   useEffect(() => {
     return window.api.onLibraryUpdated(() => {
-      refresh()
-      showToast('Библиотека обновлена (watch)')
+      void refresh()
     })
-  }, [refresh, showToast])
+  }, [refresh])
 
-  const handleViewChange = (v: View, collectionId?: string | null) => {
+  const handleViewChange = (v: View) => {
     setView(v)
-    setActiveCollectionId(collectionId ?? null)
+    if (v === 'all') setCollectionFilter(null)
     if (v !== 'random') setShowRandom(false)
+  }
+
+  const clearLibraryFilters = () => {
+    setSourceFilter(null)
+    setStatusFilter(null)
+    setCollectionFilter(null)
+    setTagFilter(null)
   }
 
   const filteredGames = useMemo(() => {
     let list = data.games.filter(
       (g) => appSettings.features.showHiddenInLibrary || !g.hidden
     )
+    if (sourceFilter) list = list.filter((g) => gameMatchesSourceFilter(g, sourceFilter))
     if (statusFilter) list = list.filter((g) => g.status === statusFilter)
     if (tagFilter) list = list.filter((g) => gameHasTag(g, tagFilter))
+    if (collectionFilter) list = list.filter((g) => gameMatchesCollectionFilter(g, collectionFilter))
     if (view === 'favorites') list = list.filter((g) => g.favorite)
-    if (view === 'collection' && activeCollectionId) {
-      list = list.filter((g) => g.collectionIds.includes(activeCollectionId))
-    }
     if (search.trim()) {
       const q = search.toLowerCase()
       list = list.filter((g) => g.name.toLowerCase().includes(q))
@@ -114,7 +132,17 @@ export default function App() {
         sorted.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
     }
     return sorted
-  }, [data.games, view, activeCollectionId, statusFilter, tagFilter, search, sort, appSettings.features.showHiddenInLibrary])
+  }, [
+    data.games,
+    view,
+    sourceFilter,
+    collectionFilter,
+    statusFilter,
+    tagFilter,
+    search,
+    sort,
+    appSettings.features.showHiddenInLibrary
+  ])
 
   const bigPictureGames = useMemo(
     () => data.games.filter((g) => !g.hidden),
@@ -212,6 +240,7 @@ export default function App() {
 
   const handleSteamImport = async () => {
     try {
+      showToast('Импорт Steam...')
       const result = await window.api.importSteam()
       await refresh()
       const libs = result.libraryPaths.length ? ` · ${result.libraryPaths.length} библ.` : ''
@@ -220,11 +249,21 @@ export default function App() {
         result.importedViaSteamProtocol != null && result.importedViaSteamProtocol > 0
           ? ` · steam://${result.importedViaSteamProtocol}`
           : ''
-      if (result.added.length === 0 && result.updated === 0 && (result.matchedExisting ?? 0) > 0) {
-        showToast(`Steam: все ${result.matchedExisting} игр уже в библиотеке${libs}`)
+      const found = result.foundInScan != null ? ` · найдено ${result.foundInScan}` : ''
+      if (
+        result.added.length === 0 &&
+        result.updated === 0 &&
+        (result.matchedExisting ?? 0) > 0 &&
+        (result.foundInScan ?? 0) <= (result.matchedExisting ?? 0)
+      ) {
+        showToast(`Steam: все ${result.matchedExisting} игр уже в библиотеке${libs}${found}`)
+      } else if (result.added.length === 0 && (result.foundInScan ?? 0) > (result.matchedExisting ?? 0)) {
+        showToast(
+          `Steam: скан ${result.foundInScan} игр, но +0 (проверьте настройки / перезапустите приложение)${libs}`
+        )
       } else {
         showToast(
-          `Steam: +${result.added.length}, обновлено ${result.updated}, удалено ${result.removed}${libs}${scan}${steamOnly}`
+          `Steam: +${result.added.length}, обновлено ${result.updated}, удалено ${result.removed}${libs}${scan}${found}${steamOnly}`
         )
       }
     } catch (e) {
@@ -234,9 +273,11 @@ export default function App() {
 
   const handleEpicImport = async () => {
     try {
+      showToast('Импорт Epic...')
       const result = await window.api.importEpic()
       await refresh()
-      showToast(`Epic: +${result.added.length}, пропущено ${result.skipped}`)
+      const hint = result.added.length === 0 ? ' (нет установленных / уже в библиотеке)' : ''
+      showToast(`Epic: +${result.added.length}, пропущено ${result.skipped}${hint}`)
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Ошибка Epic')
     }
@@ -244,9 +285,11 @@ export default function App() {
 
   const handleGogImport = async () => {
     try {
+      showToast('Импорт GOG...')
       const result = await window.api.importGog()
       await refresh()
-      showToast(`GOG: +${result.added.length}, пропущено ${result.skipped}`)
+      const hint = result.added.length === 0 ? ' (нет установленных / уже в библиотеке)' : ''
+      showToast(`GOG: +${result.added.length}, пропущено ${result.skipped}${hint}`)
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Ошибка GOG')
     }
@@ -254,9 +297,11 @@ export default function App() {
 
   const handleXboxImport = async () => {
     try {
+      showToast('Импорт Xbox...')
       const result = await window.api.importXbox()
       await refresh()
-      showToast(`Xbox: +${result.added.length}, пропущено ${result.skipped}`)
+      const hint = result.added.length === 0 ? ' (нет установленных / уже в библиотеке)' : ''
+      showToast(`Xbox: +${result.added.length}, пропущено ${result.skipped}${hint}`)
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Ошибка Xbox')
     }
@@ -264,9 +309,11 @@ export default function App() {
 
   const handleUbisoftImport = async () => {
     try {
+      showToast('Импорт Ubisoft...')
       const result = await window.api.importUbisoft()
       await refresh()
-      showToast(`Ubisoft: +${result.added.length}, пропущено ${result.skipped}`)
+      const hint = result.added.length === 0 ? ' (нет установленных / уже в библиотеке)' : ''
+      showToast(`Ubisoft: +${result.added.length}, пропущено ${result.skipped}${hint}`)
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Ошибка Ubisoft')
     }
@@ -274,6 +321,7 @@ export default function App() {
 
   const handleImportAll = async () => {
     try {
+      showToast('Импорт всех магазинов...')
       const r = await window.api.importAllStores()
       await refresh()
       const parts = [
@@ -352,6 +400,18 @@ export default function App() {
     await updateGame({ ...game, tags })
   }
 
+  const applyGameTagToggle = async (game: Game, tag: string) => {
+    const next = toggleGameTag(game.tags ?? [], tag)
+    await handleTagsChange(game, next)
+    const added = next.length > (game.tags ?? []).length
+    showToast(added ? `Тег «${tag.trim()}» добавлен` : `Тег «${tag.trim()}» снят`)
+    setContextMenu((m) =>
+      m?.tagsSection
+        ? { ...m, tagsSection: { ...m.tagsSection, gameTags: next } }
+        : m
+    )
+  }
+
   const confirmRemoveGame = (game: Game) => {
     if (appSettings.features.confirmDelete && !window.confirm(`Удалить «${game.name}» из библиотеки?`)) return
     void (async () => {
@@ -409,7 +469,17 @@ export default function App() {
         onClick: () => confirmRemoveGame(game)
       }
     ]
-    setContextMenu({ x: e.clientX, y: e.clientY, items })
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items,
+      tagsSection: {
+        gameTags: game.tags ?? [],
+        allTags,
+        onToggleTag: (tag) => void applyGameTagToggle(game, tag),
+        onAddTag: (tag) => void applyGameTagToggle(game, tag)
+      }
+    })
   }
 
   const openGridContextMenu = (e: React.MouseEvent) => {
@@ -444,18 +514,19 @@ export default function App() {
     setContextMenu({ x: e.clientX, y: e.clientY, items })
   }
 
-  const viewTitle =
-    view === 'favorites'
-      ? 'Избранное'
-      : statusFilter
-        ? GAME_STATUS_LABELS[statusFilter]
-        : tagFilter
-        ? `Тег: ${tagFilter}`
-        : view === 'collection' && activeCollectionId
-          ? (data.collections.find((c) => c.id === activeCollectionId)?.name ?? 'Коллекция')
-          : view === 'random'
-            ? 'Случайная игра'
-            : 'Все игры'
+  const viewTitle = (() => {
+    if (view === 'favorites') return 'Избранное'
+    if (view === 'random') return 'Случайная игра'
+    const parts: string[] = []
+    if (sourceFilter === 'own') parts.push('Своя')
+    else if (sourceFilter) parts.push(STORE_INTEGRATION_LABELS[sourceFilter as keyof typeof STORE_INTEGRATION_LABELS] ?? sourceFilter)
+    if (statusFilter) parts.push(GAME_STATUS_LABELS[statusFilter])
+    if (collectionFilter) {
+      parts.push(data.collections.find((c) => c.id === collectionFilter)?.name ?? 'Коллекция')
+    }
+    if (tagFilter) parts.push(`#${tagFilter}`)
+    return parts.length ? parts.join(' · ') : 'Все игры'
+  })()
 
   if (loading) {
     return (
@@ -473,31 +544,8 @@ export default function App() {
       <Sidebar
         data={data}
         view={view}
-        activeCollectionId={activeCollectionId}
-        statusFilter={statusFilter}
-        tagFilter={tagFilter}
-        allTags={allTags}
-        newCollectionName={newCollectionName}
         onViewChange={handleViewChange}
-        onStatusFilterChange={setStatusFilter}
-        onTagFilterChange={setTagFilter}
-        onNewCollectionNameChange={setNewCollectionName}
-        onCreateCollection={handleCreateCollection}
-        onRandom={openRandom}
-        onBigPicture={() => setShowBigPicture(true)}
         onStats={() => setShowStats(true)}
-        onAddGame={() => setShowAddModal(true)}
-        onScanFolder={handleScanFolder}
-        onSteamImport={handleSteamImport}
-        onEpicImport={handleEpicImport}
-        onGogImport={handleGogImport}
-        onXboxImport={handleXboxImport}
-        onUbisoftImport={handleUbisoftImport}
-        onImportAll={handleImportAll}
-        onExportBackup={handleExportBackup}
-        onImportBackup={handleImportBackup}
-        integrations={appSettings.integrations}
-        onSettings={() => setShowSettings(true)}
         onLaunch={(g, pid) => launchGame(g.id, pid)}
         onTodayRemove={handleTodayRemove}
         onTodayAddSlot={handleTodayAddSlot}
@@ -510,13 +558,40 @@ export default function App() {
           searchRef={searchRef}
           sort={sort}
           canRemove={!!selectedGame}
+          collections={data.collections}
+          collectionFilter={collectionFilter}
+          newCollectionName={newCollectionName}
           onSearchChange={setSearch}
           onSortChange={setSort}
           onAddGame={() => setShowAddModal(true)}
+          onScanFolder={handleScanFolder}
           onRemoveSelected={() => selectedGame && confirmRemoveGame(selectedGame)}
           onRandom={openRandom}
           onBigPicture={() => setShowBigPicture(true)}
           onSettings={() => setShowSettings(true)}
+          onSteamImport={handleSteamImport}
+          onEpicImport={handleEpicImport}
+          onGogImport={handleGogImport}
+          onXboxImport={handleXboxImport}
+          onUbisoftImport={handleUbisoftImport}
+          onImportAll={handleImportAll}
+          onExportBackup={handleExportBackup}
+          onImportBackup={handleImportBackup}
+          onCollectionFilterChange={setCollectionFilter}
+          onNewCollectionNameChange={setNewCollectionName}
+          onCreateCollection={handleCreateCollection}
+        />
+
+        <LibraryFilters
+          allTags={allTags}
+          sourceFilter={sourceFilter}
+          statusFilter={statusFilter}
+          collectionFilter={collectionFilter}
+          tagFilter={tagFilter}
+          onSourceChange={setSourceFilter}
+          onStatusChange={setStatusFilter}
+          onTagChange={setTagFilter}
+          onClear={clearLibraryFilters}
         />
 
         <div className="content" onContextMenu={openGridContextMenu}>
@@ -645,6 +720,7 @@ export default function App() {
           x={contextMenu.x}
           y={contextMenu.y}
           items={contextMenu.items}
+          tagsSection={contextMenu.tagsSection}
           onClose={() => setContextMenu(null)}
         />
       )}

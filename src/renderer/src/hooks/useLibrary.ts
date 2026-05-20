@@ -15,19 +15,11 @@ export function useLibrary() {
     refresh()
   }, [refresh])
 
-  const persist = useCallback(async (next: LibraryData) => {
-    setData(next)
-    await window.api.saveLibrary(next)
+  const addGame = useCallback(async (partial: Omit<Game, 'id' | 'addedAt'>) => {
+    const game = await window.api.addGame(partial)
+    setData((d) => ({ ...d, games: [...d.games, game] }))
+    return game
   }, [])
-
-  const addGame = useCallback(
-    async (partial: Omit<Game, 'id' | 'addedAt'>) => {
-      const game = await window.api.addGame(partial)
-      setData((d) => ({ ...d, games: [...d.games, game] }))
-      return game
-    },
-    []
-  )
 
   const updateGame = useCallback(async (game: Game) => {
     const updated = await window.api.updateGame(game)
@@ -47,9 +39,13 @@ export function useLibrary() {
   }, [])
 
   const launchGame = useCallback(async (id: string, profileId?: string) => {
-    await window.api.launchGame(id, profileId)
-    await refresh()
-  }, [refresh])
+    const updated = await window.api.launchGame(id, profileId)
+    setData((d) => ({
+      ...d,
+      games: d.games.map((g) => (g.id === updated.id ? updated : g))
+    }))
+    return updated
+  }, [])
 
   const toggleFavorite = useCallback(
     async (game: Game) => {
@@ -58,34 +54,21 @@ export function useLibrary() {
     [updateGame]
   )
 
-  const addCollection = useCallback(
-    async (name: string, color: string) => {
-      const collection: Collection = {
-        id: crypto.randomUUID(),
-        name,
-        color,
-        createdAt: Date.now()
-      }
-      const next = { ...data, collections: [...data.collections, collection] }
-      await persist(next)
-      return collection
-    },
-    [data, persist]
-  )
-
-  const removeCollection = useCallback(
-    async (id: string) => {
-      const next: LibraryData = {
-        collections: data.collections.filter((c) => c.id !== id),
-        games: data.games.map((g) => ({
-          ...g,
-          collectionIds: g.collectionIds.filter((cid) => cid !== id)
-        }))
-      }
-      await persist(next)
-    },
-    [data, persist]
-  )
+  const addCollection = useCallback(async (name: string, color: string) => {
+    const collection: Collection = {
+      id: crypto.randomUUID(),
+      name,
+      color,
+      createdAt: Date.now()
+    }
+    let next!: LibraryData
+    setData((d) => {
+      next = { ...d, collections: [...d.collections, collection] }
+      return next
+    })
+    await window.api.saveLibrary(next)
+    return collection
+  }, [])
 
   const toggleGameCollection = useCallback(
     async (game: Game, collectionId: string) => {
@@ -113,9 +96,7 @@ export function useLibrary() {
     launchGame,
     toggleFavorite,
     addCollection,
-    removeCollection,
     toggleGameCollection,
-    persist,
     getGameById
   }
 }

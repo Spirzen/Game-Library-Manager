@@ -1,7 +1,7 @@
 {
   "name": "game-library-manager",
   "version": "0.1.0",
-  "description": "PC game launcher with neon UI, collections, favorites, and Steam import",
+  "description": "Лаунчер игр для Windows: библиотека, коллекции, импорт Steam/Epic/GOG/Xbox/Ubisoft",
   "main": "./out/main/index.js",
   "author": "",
   "license": "MIT",
@@ -9,28 +9,28 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "dist": "npm run build && electron-builder",
-    "dist:win": "npm run build && electron-builder --win",
-    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json"
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "dist": "npm run build && electron-builder --win",
+    "dist:portable": "npm run build && electron-builder --win portable",
+    "dist:setup": "npm run build && electron-builder --win nsis"
   },
-  "dependencies": {
-    "chokidar": "^4.0.3",
-    "discord-rpc": "^4.0.1",
-    "electron-store": "^10.0.0",
-    "uuid": "^11.1.0"
-  },
+  "dependencies": {},
   "devDependencies": {
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@types/uuid": "^10.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "chokidar": "^4.0.3",
+    "discord-rpc": "^4.0.1",
     "electron": "^34.2.0",
+    "electron-builder": "^25.1.8",
+    "electron-store": "^8.2.0",
     "electron-vite": "^3.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "typescript": "^5.8.2",
-    "vite": "^6.2.0",
-    "electron-builder": "^25.1.8"
+    "uuid": "^9.0.1",
+    "vite": "^6.2.0"
   },
   "build": {
     "appId": "com.gamelibrary.manager",
@@ -38,14 +38,25 @@
     "directories": {
       "output": "release"
     },
-    "files": ["out/**/*", "package.json"],
+    "files": [
+      "out/**/*",
+      "package.json",
+      "!node_modules",
+      "!node_modules/**/*"
+    ],
+    "asar": true,
+    "compression": "maximum",
     "win": {
-      "target": ["nsis"],
-      "icon": null
+      "target": ["portable", "nsis"],
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "${productName} Portable ${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "${productName} Setup ${version}.${ext}"
     }
   }
 }

@@ -11,7 +11,8 @@ import {
 } from './store'
 import { detectSteamPath, scanFolderForGames } from './steam'
 import { getSettings, saveSettings, isIntegrationEnabled } from './settings'
-import { resolveSteamLibraries, probeSteamLibraries } from './steamPaths'
+import { resolveSteamLibraries, probeSteamLibraries, resolveSteamClientPath } from './steamPaths'
+import { ensureDefaultSteamLibraryPaths } from './steamDefaults'
 import { launchGame, stopDiscordOnQuit } from './launch'
 import { resolveGameArtwork, findLocalCoverPath } from './covers'
 import { pickRandomGame } from './random'
@@ -34,6 +35,7 @@ import type { AppSettings, Game, LibraryData, RandomFilters } from '../shared/ty
 import { computeLibraryStats } from '../shared/stats'
 import { handleDroppedPaths } from './drop'
 import { startLibraryWatcher, restartWatcher, stopWatcher } from './watcher'
+import { clearRegistryCache } from './registry'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -44,8 +46,8 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 960,
-    minHeight: 600,
+    minWidth: 880,
+    minHeight: 520,
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#050a08',
@@ -128,6 +130,7 @@ function registerIpc(): void {
     const game = lib.games.find((g) => g.id === id)
     if (!game) throw new Error('Game not found')
     await launchGame(game, getSettings(), profileId)
+    return getLibrary().games.find((g) => g.id === id) ?? game
   })
 
   ipcMain.handle(IPC_CHANNELS.GET_ARTWORK, async (_e, gameId: string) => {
@@ -213,10 +216,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.DETECT_STEAM, async () => {
-    const settings = getSettings()
-    if (settings.steamPath) return settings.steamPath
-    const { steamPath } = await resolveSteamLibraries(settings)
-    return steamPath ?? detectSteamPath()
+    return resolveSteamClientPath(getSettings())
   })
 
   ipcMain.handle(IPC_CHANNELS.LIST_STEAM_LIBRARIES, async () => {
@@ -235,34 +235,33 @@ function registerIpc(): void {
     }
   )
 
-  ipcMain.handle(IPC_CHANNELS.IMPORT_STEAM, async () => {
-    if (!isIntegrationEnabled('steam')) {
-      return { added: [], updated: 0, removed: 0, libraryPaths: [] }
-    }
-    return syncSteamLibrary()
-  })
+  ipcMain.handle(IPC_CHANNELS.IMPORT_STEAM, async () => syncSteamLibrary())
+
+  const mergeImported = async (drafts: Awaited<ReturnType<typeof scanEpicInstalled>>) =>
+    mergeStoreGames(drafts, { updateExisting: true })
 
   ipcMain.handle(IPC_CHANNELS.IMPORT_EPIC, async () => {
-    if (!isIntegrationEnabled('epic')) return { added: [], skipped: 0 }
-    return mergeStoreGames(await scanEpicInstalled())
+    clearRegistryCache()
+    return mergeImported(await scanEpicInstalled())
   })
 
   ipcMain.handle(IPC_CHANNELS.IMPORT_GOG, async () => {
-    if (!isIntegrationEnabled('gog')) return { added: [], skipped: 0 }
-    return mergeStoreGames(await scanGogInstalled())
+    clearRegistryCache()
+    return mergeImported(await scanGogInstalled())
   })
 
   ipcMain.handle(IPC_CHANNELS.IMPORT_XBOX, async () => {
-    if (!isIntegrationEnabled('xbox')) return { added: [], skipped: 0 }
-    return mergeStoreGames(await scanXboxInstalled())
+    clearRegistryCache()
+    return mergeImported(await scanXboxInstalled())
   })
 
   ipcMain.handle(IPC_CHANNELS.IMPORT_UBISOFT, async () => {
-    if (!isIntegrationEnabled('ubisoft')) return { added: [], skipped: 0 }
-    return mergeStoreGames(await scanUbisoftInstalled())
+    clearRegistryCache()
+    return mergeImported(await scanUbisoftInstalled())
   })
 
   ipcMain.handle(IPC_CHANNELS.IMPORT_ALL, async () => {
+    clearRegistryCache()
     return syncAllLibraries()
   })
 
@@ -310,10 +309,13 @@ function registerIpc(): void {
 
 app.whenReady().then(() => {
   registerIpc()
+  void ensureDefaultSteamLibraryPaths()
   createWindow()
 
   startLibraryWatcher(mainWindow, async () => {
-    await syncAllLibraries()
+    if (isIntegrationEnabled('steam')) {
+      await syncSteamLibrary()
+    }
   })
 
   globalShortcut.register('Control+Alt+R', () => {

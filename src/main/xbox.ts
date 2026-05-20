@@ -1,8 +1,8 @@
 import { readdir, readFile } from 'fs/promises'
-import { join } from 'path'
+import { join, normalize } from 'path'
 import { existsSync } from 'fs'
 import { createStoreDraft, findMainExecutable, type StoreGameDraft } from './scanUtils'
-import { queryRegistryTree } from './registry'
+import { queryRegistryChildren } from './registry'
 
 function xboxGamesRoots(): string[] {
   const roots = new Set<string>()
@@ -20,6 +20,13 @@ function xboxGamesRoots(): string[] {
   }
 
   return [...roots]
+}
+
+function resolveXboxInstallRoot(contentDir: string): string {
+  const parent = join(contentDir, '..')
+  const parentName = parent.split(/[/\\]/).pop()?.toLowerCase()
+  if (parentName && parentName !== 'xboxgames') return parent
+  return contentDir
 }
 
 function parseMicrosoftGameConfig(xml: string, contentDir: string): {
@@ -45,11 +52,14 @@ function parseMicrosoftGameConfig(xml: string, contentDir: string): {
 
   let exe: string | undefined
   if (exeRel) {
-    exe = join(contentDir, exeRel.replace(/\\/g, '\\'))
-    if (!existsSync(exe)) {
-      const parent = join(contentDir, '..')
-      exe = join(parent, exeRel.replace(/\\/g, '\\'))
-    }
+    const rel = exeRel.replace(/\//g, '\\')
+    const installRoot = resolveXboxInstallRoot(contentDir)
+    const candidates = [
+      normalize(join(contentDir, rel)),
+      normalize(join(contentDir, '..', rel)),
+      normalize(join(installRoot, rel))
+    ]
+    exe = candidates.find((p) => existsSync(p))
   }
 
   return { name: gameName, exe: exe && existsSync(exe) ? exe : undefined, titleId }
@@ -57,14 +67,7 @@ function parseMicrosoftGameConfig(xml: string, contentDir: string): {
 
 async function scanConfigAt(configPath: string): Promise<StoreGameDraft | null> {
   const contentDir = join(configPath, '..')
-  let installRoot = contentDir
-  try {
-    const parent = join(contentDir, '..')
-    const parentName = parent.split(/[/\\]/).pop()?.toLowerCase()
-    if (parentName && parentName !== 'xboxgames') installRoot = parent
-  } catch {
-    /* keep contentDir */
-  }
+  const installRoot = resolveXboxInstallRoot(contentDir)
 
   let raw: string
   try {
@@ -140,7 +143,7 @@ async function scanXboxRegistry(): Promise<StoreGameDraft[]> {
   ]
 
   for (const key of keys) {
-    const entries = await queryRegistryTree(key)
+    const entries = await queryRegistryChildren(key)
     for (const entry of entries) {
       const installDir =
         entry.values.InstallPath ??

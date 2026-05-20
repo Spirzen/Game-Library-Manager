@@ -1,6 +1,6 @@
 import { readdir } from 'fs/promises'
 import { join } from 'path'
-import type { Game, GameSource } from '../shared/types'
+import type { Game } from '../shared/types'
 
 const EXE_SKIP = [
   'unins',
@@ -67,9 +67,10 @@ export async function findMainExecutable(installDir: string, gameName: string): 
   return scored[0]?.exe ?? all[0]
 }
 
-export function createStoreDraft(
-  partial: Omit<Game, 'id' | 'addedAt' | 'launchProfiles' | 'defaultProfileId'>
-): Omit<Game, 'id' | 'addedAt'> {
+type StoreDraftInput = Pick<Game, 'name' | 'executablePath' | 'source'> &
+  Partial<Omit<Game, 'id' | 'addedAt' | 'launchProfiles' | 'defaultProfileId' | 'name' | 'executablePath' | 'source'>>
+
+export function createStoreDraft(partial: StoreDraftInput): Omit<Game, 'id' | 'addedAt'> {
   return {
     favorite: false,
     hidden: false,
@@ -85,7 +86,3 @@ export function createStoreDraft(
 }
 
 export type StoreGameDraft = Omit<Game, 'id' | 'addedAt'>
-
-export function draftKey(source: GameSource, id: string, exe: string): string {
-  return `${source}:${id}:${exe.toLowerCase()}`
-}

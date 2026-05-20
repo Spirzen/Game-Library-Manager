@@ -20,7 +20,7 @@ export interface IpcApi {
   addGame: (game: Omit<Game, 'id' | 'addedAt'>) => Promise<Game>
   updateGame: (game: Game) => Promise<Game>
   removeGame: (id: string) => Promise<void>
-  launchGame: (id: string, profileId?: string) => Promise<void>
+  launchGame: (id: string, profileId?: string) => Promise<Game>
   getGameArtwork: (gameId: string) => Promise<string | null>
   pickExecutable: () => Promise<string | null>
   pickFolder: () => Promise<string | null>

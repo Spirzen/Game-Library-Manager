@@ -24,6 +24,28 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'features', label: 'Функции' }
 ]
 
+function SettingCheck({
+  checked,
+  onChange,
+  label,
+  description
+}: {
+  checked: boolean
+  onChange: (v: boolean) => void
+  label: string
+  description: string
+}) {
+  return (
+    <div className="settings-field">
+      <label className="settings-check">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span className="settings-check-label">{label}</span>
+      </label>
+      <p className="settings-field-hint">{description}</p>
+    </div>
+  )
+}
+
 export function SettingsModal({ onClose, onSaved }: Props) {
   const [tab, setTab] = useState<SettingsTab>('general')
   const [settings, setSettings] = useState<AppSettings>({
@@ -156,20 +178,12 @@ export function SettingsModal({ onClose, onSaved }: Props) {
             {tab === 'general' && (
               <>
                 <h3 className="settings-section">Общее</h3>
-                <p className="settings-hint">
-                  Здесь собраны основные параметры лаунчера. Импорт магазинов и пути Steam настраиваются
-                  в соседних вкладках.
-                </p>
-                <label className="filter-check">
-                  <input
-                    type="checkbox"
-                    checked={settings.preferSteamProtocol}
-                    onChange={(e) =>
-                      setSettings((s) => ({ ...s, preferSteamProtocol: e.target.checked }))
-                    }
-                  />
-                  Запускать Steam-игры через <code>steam://</code> (если нет отдельного exe в профиле)
-                </label>
+                <SettingCheck
+                  checked={settings.preferSteamProtocol}
+                  onChange={(v) => setSettings((s) => ({ ...s, preferSteamProtocol: v }))}
+                  label="Запускать Steam-игры через steam://"
+                  description="Если у игры нет своего exe в профиле запуска, GLM откроет её через протокол Steam. Отключите, если нужен только прямой запуск exe."
+                />
               </>
             )}
 
@@ -188,14 +202,16 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                   </button>
                 </div>
 
-                <label className="filter-check">
-                  <input
-                    type="checkbox"
-                    checked={settings.features.discoverSteamOnAllDrives}
-                    onChange={(e) => setFeature('discoverSteamOnAllDrives', e.target.checked)}
-                  />
-                  Искать библиотеки на дисках D:–Z: (SteamLibrary, Games\Steam…)
-                </label>
+                <SettingCheck
+                  checked={settings.features.discoverSteamOnAllDrives}
+                  onChange={(v) => setFeature('discoverSteamOnAllDrives', v)}
+                  label="Искать библиотеки на дисках D:–Z:"
+                  description="Дополнительно сканирует типичные пути SteamLibrary и Games\\Steam на всех локальных дисках. Путь к steam.exe задаётся полем выше."
+                />
+                <p className="settings-hint">
+                  Ниже — папки <strong>steamapps</strong> на каждом диске; при первом запуске заполняются
+                  автоматически, можно править вручную.
+                </p>
 
                 <div className="settings-row" style={{ marginTop: 12 }}>
                   <button type="button" className="btn" disabled={probing} onClick={refreshSteamLibs}>
@@ -278,18 +294,25 @@ export function SettingsModal({ onClose, onSaved }: Props) {
               <>
                 <h3 className="settings-section">Интеграции с магазинами</h3>
                 <p className="settings-hint">
-                  Отключённые магазины не сканируются при «↻ Все магазины» и скрывают кнопку импорта в
-                  сайдбаре. Ручной импорт одного магазина тоже учитывает флажок.
+                  Импорт отдельных магазинов — меню «Импорт» на панели. Снятые галочки исключают магазин
+                  только из пункта «Все магазины».
+                </p>
+                <p className="settings-hint">
+                  Epic, GOG, Xbox и Ubisoft ищут уже <strong>установленные</strong> игры (папки лаунчера и
+                  реестр). После установки нажмите импорт нужного магазина.
                 </p>
                 {(Object.keys(STORE_INTEGRATION_LABELS) as (keyof StoreIntegrations)[]).map((key) => (
-                  <label key={key} className="filter-check settings-integration-row">
-                    <input
-                      type="checkbox"
-                      checked={settings.integrations[key]}
-                      onChange={(e) => setIntegration(key, e.target.checked)}
-                    />
-                    <span>{STORE_INTEGRATION_LABELS[key]}</span>
-                  </label>
+                  <SettingCheck
+                    key={key}
+                    checked={settings.integrations[key]}
+                    onChange={(v) => setIntegration(key, v)}
+                    label={STORE_INTEGRATION_LABELS[key]}
+                    description={
+                      key === 'steam'
+                        ? 'Включает Steam в массовый импорт «Все магазины». Отдельный импорт Steam доступен всегда.'
+                        : `Включает ${STORE_INTEGRATION_LABELS[key]} в массовый импорт. Отдельный импорт этого магазина доступен всегда.`
+                    }
+                  />
                 ))}
               </>
             )}
@@ -297,6 +320,9 @@ export function SettingsModal({ onClose, onSaved }: Props) {
             {tab === 'launch' && (
               <>
                 <h3 className="settings-section">Запуск игр</h3>
+                <p className="settings-hint">
+                  Скрипт выполняется перед каждым запуском игры (если не переопределён в профиле игры).
+                </p>
                 <label>Глобальный пре-лаунч скрипт</label>
                 <div className="settings-row">
                   <input
@@ -321,25 +347,20 @@ export function SettingsModal({ onClose, onSaved }: Props) {
             {tab === 'watch' && (
               <>
                 <h3 className="settings-section">Авто-синхронизация</h3>
-                <label className="filter-check">
-                  <input
-                    type="checkbox"
-                    checked={settings.watchEnabled}
-                    onChange={(e) => setSettings((s) => ({ ...s, watchEnabled: e.target.checked }))}
-                  />
-                  Следить за изменениями и обновлять библиотеку
-                </label>
-                <label className="filter-check">
-                  <input
-                    type="checkbox"
-                    checked={settings.watchSteamLibraries}
-                    onChange={(e) =>
-                      setSettings((s) => ({ ...s, watchSteamLibraries: e.target.checked }))
-                    }
-                  />
-                  Включить папки Steam (все найденные steamapps)
-                </label>
+                <SettingCheck
+                  checked={settings.watchEnabled}
+                  onChange={(v) => setSettings((s) => ({ ...s, watchEnabled: v }))}
+                  label="Следить за изменениями и обновлять библиотеку"
+                  description="При появлении или удалении игр в отслеживаемых папках библиотека обновляется автоматически."
+                />
+                <SettingCheck
+                  checked={settings.watchSteamLibraries}
+                  onChange={(v) => setSettings((s) => ({ ...s, watchSteamLibraries: v }))}
+                  label="Включить папки Steam (все найденные steamapps)"
+                  description="Добавляет к слежению все пути steamapps из настроек Steam, не только ручные папки ниже."
+                />
                 <label>Дополнительные папки для слежения</label>
+                <p className="settings-hint">Любые каталоги с играми — GLM будет реагировать на новые exe и папки.</p>
                 <ul className="path-list">
                   {watchPaths.map((p) => (
                     <li key={p}>
@@ -363,17 +384,15 @@ export function SettingsModal({ onClose, onSaved }: Props) {
             {tab === 'discord' && (
               <>
                 <h3 className="settings-section">Discord Rich Presence</h3>
-                <label className="filter-check">
-                  <input
-                    type="checkbox"
-                    checked={settings.features.discordRpc}
-                    onChange={(e) => {
-                      setFeature('discordRpc', e.target.checked)
-                      setSettings((s) => ({ ...s, discordEnabled: e.target.checked }))
-                    }}
-                  />
-                  Показывать «играю в…» в Discord
-                </label>
+                <SettingCheck
+                  checked={settings.features.discordRpc}
+                  onChange={(v) => {
+                    setFeature('discordRpc', v)
+                    setSettings((s) => ({ ...s, discordEnabled: v }))
+                  }}
+                  label="Показывать «играю в…» в Discord"
+                  description="Требуется запущенный Discord на этом ПК и Application ID из портала разработчиков."
+                />
                 <label>Application ID</label>
                 <input
                   value={settings.discordClientId ?? ''}
@@ -395,14 +414,12 @@ export function SettingsModal({ onClose, onSaved }: Props) {
                   placeholder="Необязательно"
                 />
                 <h3 className="settings-section">IGDB (Twitch)</h3>
-                <label className="filter-check">
-                  <input
-                    type="checkbox"
-                    checked={settings.features.igdbEnrichment}
-                    onChange={(e) => setFeature('igdbEnrichment', e.target.checked)}
-                  />
-                  Разрешить «Подтянуть из IGDB» в карточке игры
-                </label>
+                <SettingCheck
+                  checked={settings.features.igdbEnrichment}
+                  onChange={(v) => setFeature('igdbEnrichment', v)}
+                  label="Разрешить «Подтянуть из IGDB» в карточке игры"
+                  description="Нужны Client ID и Secret с dev.twitch.tv. Без ключей кнопка в карточке будет недоступна."
+                />
                 <label>Client ID</label>
                 <input
                   value={settings.igdbClientId ?? ''}
@@ -424,34 +441,41 @@ export function SettingsModal({ onClose, onSaved }: Props) {
 
             {tab === 'features' && (
               <>
+                <h3 className="settings-section">Steam — синхронизация</h3>
+                <SettingCheck
+                  checked={settings.features.fastSteamImport}
+                  onChange={(v) => setFeature('fastSteamImport', v)}
+                  label="Быстрый импорт Steam"
+                  description="Читает только .acf и добавляет steam:// без глубокого поиска exe. Быстрее на больших библиотеках."
+                />
+                <SettingCheck
+                  checked={settings.features.pruneMissingSteamGames}
+                  onChange={(v) => setFeature('pruneMissingSteamGames', v)}
+                  label="Удалять пропавшие Steam-игры при скане"
+                  description="Убирает из GLM записи Steam, которых нет в последнем скане. Включайте только если пути библиотек настроены верно."
+                />
                 <h3 className="settings-section">Поведение интерфейса</h3>
-                <label className="filter-check">
-                  <input
-                    type="checkbox"
-                    checked={settings.features.dragDropImport}
-                    onChange={(e) => setFeature('dragDropImport', e.target.checked)}
-                  />
-                  Drag-and-drop: добавление .exe и папок в библиотеку
-                </label>
-                <label className="filter-check">
-                  <input
-                    type="checkbox"
-                    checked={settings.features.confirmDelete}
-                    onChange={(e) => setFeature('confirmDelete', e.target.checked)}
-                  />
-                  Подтверждение перед удалением игры
-                </label>
-                <label className="filter-check">
-                  <input
-                    type="checkbox"
-                    checked={settings.features.showHiddenInLibrary}
-                    onChange={(e) => setFeature('showHiddenInLibrary', e.target.checked)}
-                  />
-                  Показывать скрытые игры в общем списке
-                </label>
+                <SettingCheck
+                  checked={settings.features.dragDropImport}
+                  onChange={(v) => setFeature('dragDropImport', v)}
+                  label="Drag-and-drop в библиотеку"
+                  description="Перетаскивание .exe или папки на окно добавляет игру без диалога."
+                />
+                <SettingCheck
+                  checked={settings.features.confirmDelete}
+                  onChange={(v) => setFeature('confirmDelete', v)}
+                  label="Подтверждение перед удалением"
+                  description="Показывает диалог перед удалением игры из библиотеки (не с диска)."
+                />
+                <SettingCheck
+                  checked={settings.features.showHiddenInLibrary}
+                  onChange={(v) => setFeature('showHiddenInLibrary', v)}
+                  label="Показывать скрытые игры в списке"
+                  description="Скрытые игры остаются в базе, но по умолчанию не видны в сетке — эта опция возвращает их в общий список."
+                />
                 <h3 className="settings-section">Резервная копия</h3>
                 <p className="settings-hint">
-                  Экспорт / импорт JSON — кнопки в сайдбаре («↑ Экспорт», «↓ Импорт»).
+                  Экспорт и импорт JSON — меню «Данные» на верхней панели.
                 </p>
               </>
             )}

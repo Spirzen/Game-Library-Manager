@@ -39,10 +39,13 @@ export async function restartWatcher(window: BrowserWindow | null): Promise<void
   if (!paths.length) return
 
   watcher = chokidar.watch(paths, {
-    ignored: /[\\/]node_modules[\\/]/,
-    depth: 4,
+    depth: 0,
     ignoreInitial: true,
-    awaitWriteFinish: { stabilityThreshold: 800, pollInterval: 100 }
+    ignored: (watchPath, stats) => {
+      if (stats?.isDirectory()) return false
+      return !/appmanifest_\d+\.acf$/i.test(watchPath)
+    },
+    awaitWriteFinish: { stabilityThreshold: 1500, pollInterval: 200 }
   })
 
   const schedule = (): void => {
@@ -56,7 +59,7 @@ export async function restartWatcher(window: BrowserWindow | null): Promise<void
           /* sync failed */
         }
       }
-    }, 2000)
+    }, 8000)
   }
 
   watcher.on('add', schedule)

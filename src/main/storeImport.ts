@@ -36,13 +36,16 @@ export function mergeStoreGames(
 
     if (prev) {
       if (options?.updateExisting) {
-        if (prev.name !== partial.name) prev.name = partial.name
-        if (prev.executablePath !== partial.executablePath) prev.executablePath = partial.executablePath
+        if (partial.name && prev.name !== partial.name) prev.name = partial.name
+        if (partial.executablePath && prev.executablePath !== partial.executablePath) {
+          prev.executablePath = partial.executablePath
+        }
         if (partial.installDir && prev.installDir !== partial.installDir) {
           prev.installDir = partial.installDir
           const cover = findLocalCoverPath(partial.installDir)
           if (cover) prev.coverPath = cover
         }
+        if (partial.source && prev.source !== partial.source) prev.source = partial.source
       }
       skipped++
       continue

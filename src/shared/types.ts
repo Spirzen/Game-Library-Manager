@@ -83,6 +83,10 @@ export interface AppFeatures {
   showHiddenInLibrary: boolean
   /** Искать Steam Library на дисках D:–Z: (типовые пути) */
   discoverSteamOnAllDrives: boolean
+  /** Удалять из GLM игры Steam, которых нет в последнем скане (опасно при неполных путях) */
+  pruneMissingSteamGames: boolean
+  /** Только .acf + steam://, без поиска .exe в папках игр (быстро) */
+  fastSteamImport: boolean
 }
 
 export interface SteamLibrariesInfo {
@@ -123,7 +127,9 @@ export const DEFAULT_FEATURES: AppFeatures = {
   discordRpc: false,
   confirmDelete: true,
   showHiddenInLibrary: false,
-  discoverSteamOnAllDrives: true
+  discoverSteamOnAllDrives: true,
+  pruneMissingSteamGames: false,
+  fastSteamImport: true
 }
 
 export const STORE_INTEGRATION_LABELS: Record<keyof StoreIntegrations, string> = {
@@ -162,6 +168,8 @@ export interface SteamImportResult {
   skippedNotInstalled?: number
   /** Импортировано без локального exe (запуск через steam://) */
   importedViaSteamProtocol?: number
+  /** Сколько уникальных игр найдено при скане */
+  foundInScan?: number
 }
 
 export interface StoreImportResult {

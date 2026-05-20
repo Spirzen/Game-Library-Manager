@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export interface ContextMenuItem {
   id: string
@@ -7,18 +7,32 @@ export interface ContextMenuItem {
   danger?: boolean
   disabled?: boolean
   separator?: boolean
+  checked?: boolean
   onClick: () => void
+}
+
+export interface ContextMenuTagsSection {
+  gameTags: string[]
+  allTags: string[]
+  onToggleTag: (tag: string) => void
+  onAddTag: (tag: string) => void
 }
 
 interface Props {
   x: number
   y: number
   items: ContextMenuItem[]
+  tagsSection?: ContextMenuTagsSection
   onClose: () => void
 }
 
-export function ContextMenu({ x, y, items, onClose }: Props) {
+function normTag(t: string): string {
+  return t.trim().toLowerCase()
+}
+
+export function ContextMenu({ x, y, items, tagsSection, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null)
+  const [newTag, setNewTag] = useState('')
 
   useEffect(() => {
     const onPointer = (e: MouseEvent) => {
@@ -48,7 +62,16 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
     if (top + rect.height > window.innerHeight - 8) top = window.innerHeight - rect.height - 8
     el.style.left = `${Math.max(8, left)}px`
     el.style.top = `${Math.max(8, top)}px`
-  }, [x, y, items])
+  }, [x, y, items, tagsSection, newTag])
+
+  const submitNewTag = () => {
+    const tag = newTag.trim()
+    if (!tag) return
+    tagsSection?.onAddTag(tag)
+    setNewTag('')
+  }
+
+  const gameTagSet = new Set((tagsSection?.gameTags ?? []).map(normTag))
 
   return (
     <div className="ctx-menu-backdrop">
@@ -61,7 +84,7 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
               key={item.id}
               type="button"
               role="menuitem"
-              className={`ctx-item ${item.danger ? 'ctx-danger' : ''}`}
+              className={`ctx-item ${item.danger ? 'ctx-danger' : ''} ${item.checked ? 'ctx-checked' : ''}`}
               disabled={item.disabled}
               onClick={() => {
                 if (item.disabled) return
@@ -70,9 +93,53 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
               }}
             >
               {item.icon && <span className="ctx-icon">{item.icon}</span>}
+              {item.checked && <span className="ctx-check">✓</span>}
               {item.label}
             </button>
           )
+        )}
+
+        {tagsSection && (
+          <>
+            <div className="ctx-separator" />
+            <div className="ctx-tags-section" onClick={(e) => e.stopPropagation()}>
+              <div className="ctx-tags-heading">Теги</div>
+              {tagsSection.allTags.length === 0 && (
+                <p className="ctx-tags-empty">Пока нет тегов в библиотеке</p>
+              )}
+              {tagsSection.allTags.map((tag) => {
+                const on = gameTagSet.has(normTag(tag))
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`ctx-item ctx-tag-item ${on ? 'ctx-checked' : ''}`}
+                    onClick={() => tagsSection.onToggleTag(tag)}
+                  >
+                    <span className="ctx-check">{on ? '✓' : ''}</span>
+                    {tag}
+                  </button>
+                )
+              })}
+              <div className="ctx-tag-add">
+                <input
+                  className="ctx-tag-input"
+                  placeholder="Новый тег..."
+                  value={newTag}
+                  onChange={(e) => setNewTag(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      submitNewTag()
+                    }
+                  }}
+                />
+                <button type="button" className="btn btn-sm" onClick={submitNewTag}>
+                  +
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </nav>
     </div>

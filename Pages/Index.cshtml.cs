@@ -1,64 +1,65 @@
-using GameLibraryManager.Data;
 using GameLibraryManager.Models;
+using GameLibraryManager.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using System.Collections.Generic;
-using System.Linq;
 
 namespace GameLibraryManager.Pages
 {
-    /// <summary>
-    /// Модель страницы для отображения списка игр.
-    /// </summary>
     public class IndexModel : PageModel
     {
-        private readonly ApplicationDbContext _context;
+        private readonly GameService _gameService;
 
-        /// <summary>
-        /// Список игр для отображения на странице.
-        /// </summary>
-        public List<GameViewModel> Games { get; set; }
-
-        /// <summary>
-        /// Инициализирует новый экземпляр класса <see cref="IndexModel"/>.
-        /// </summary>
-        /// <param name="context">Контекст базы данных.</param>
-        public IndexModel(ApplicationDbContext context)
+        public IndexModel(GameService gameService)
         {
-            _context = context;
+            _gameService = gameService;
         }
 
-        /// <summary>
-        /// Обрабатывает GET-запрос для отображения списка игр.
-        /// </summary>
+        public List<GameViewModel> Games { get; set; } = [];
+
+        public int LibraryTotal { get; set; }
+
+        public int UniqueGenres { get; set; }
+
+        public List<string> AllGenres { get; set; } = [];
+
+        [BindProperty(SupportsGet = true)]
+        public string? Search { get; set; }
+
+        [BindProperty(SupportsGet = true)]
+        public string? Genre { get; set; }
+
         public void OnGet()
         {
-            Games = _context.Games
-                .Select(g => new GameViewModel
-                {
-                    Id = g.Id,
-                    Name = g.Name,
-                    Genre = g.Genre,
-                    Year = g.Year,
-                    Developer = g.Developer,
-                    Platform = g.Platform
-                })
-                .ToList();
+            var all = _gameService.GetAllGames();
+            LibraryTotal = all.Count;
+            UniqueGenres = all.Select(g => g.Genre).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            AllGenres = all.Select(g => g.Genre).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g).ToList();
+
+            var filtered = all.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(Search))
+            {
+                var q = Search.Trim();
+                filtered = filtered.Where(g =>
+                    g.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    g.Developer.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    g.Genre.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    g.Platform.Contains(q, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(Genre))
+            {
+                filtered = filtered.Where(g =>
+                    g.Genre.Equals(Genre, StringComparison.OrdinalIgnoreCase));
+            }
+
+            Games = filtered.OrderByDescending(g => g.Year).ThenBy(g => g.Name).ToList();
         }
 
-        /// <summary>
-        /// Обрабатывает POST-запрос для удаления игры.
-        /// </summary>
-        /// <param name="id">Идентификатор игры для удаления.</param>
-        /// <returns>Результат перенаправления на страницу списка игр.</returns>
         public IActionResult OnPostDelete(int id)
         {
-            var game = _context.Games.Find(id);
-            if (game != null)
-            {
-                _context.Games.Remove(game);
-                _context.SaveChanges();
-            }
+            _gameService.DeleteGame(id);
+            TempData["Toast"] = "Игра удалена из библиотеки";
             return RedirectToPage();
         }
     }

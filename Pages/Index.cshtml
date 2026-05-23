@@ -1,54 +1,111 @@
 ﻿@page
 @model GameLibraryManager.Pages.IndexModel
 @{
-    ViewData["Title"] = "Game Library Manager";
+    ViewData["Title"] = "Библиотека";
+    int ToneForGenre(string genre) => Math.Abs(genre.GetHashCode()) % 5 + 1;
 }
 
-<div class="container">
-    <!-- Блок заголовка -->
-    <div class="header-block text-center my-4">
-        <h1 class="display-4">Game Library Manager</h1>
-    </div>
+<section class="hero">
+    <h1>Game Library Manager</h1>
+    <p>Ваша персональная коллекция видеоигр</p>
+</section>
 
-    <!-- Блок кнопки "Добавить новую игру" -->
-    <div class="add-game-block mb-4">
-        <a href="/AddEdit" class="btn btn-success">Добавить новую игру</a>
+<div class="stats-row">
+    <div class="stat-card">
+        <div class="stat-value">@Model.LibraryTotal</div>
+        <div class="stat-label">Всего игр</div>
     </div>
-
-    <!-- Блок таблицы -->
-    <div class="table-block">
-        <table class="table table-bordered table-hover">
-            <thead class="table-dark">
-                <tr>
-                    <th>ID</th>
-                    <th>Название</th>
-                    <th>Жанр</th>
-                    <th>Год выпуска</th>
-                    <th>Разработчик</th>
-                    <th>Платформа</th>
-                    <th>Действия</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var game in Model.Games)
-                {
-                    <tr>
-                        <td>@game.Id</td>
-                        <td>@game.Name</td>
-                        <td>@game.Genre</td>
-                        <td>@game.Year</td>
-                        <td>@game.Developer</td>
-                        <td>@game.Platform</td>
-                        <td>
-                            <a href="/AddEdit?id=@game.Id" class="btn btn-sm btn-warning">Редактировать</a>
-                            <form method="post" asp-page-handler="Delete" style="display:inline;">
-                                <input type="hidden" name="id" value="@game.Id" />
-                                <button type="submit" class="btn btn-sm btn-danger">Удалить</button>
-                            </form>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+    <div class="stat-card">
+        <div class="stat-value">@Model.UniqueGenres</div>
+        <div class="stat-label">Жанров</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">@Model.Games.Count</div>
+        <div class="stat-label">В выборке</div>
     </div>
 </div>
+
+<div class="toolbar">
+    <form method="get" class="search-form">
+        <input type="search" name="search" value="@Model.Search" class="form-control flex-grow-1"
+               placeholder="Поиск по названию, жанру, разработчику…" aria-label="Поиск" />
+        <select name="genre" class="form-select" style="max-width: 180px;" aria-label="Жанр">
+            <option value="">Все жанры</option>
+            @foreach (var g in Model.AllGenres)
+            {
+                <option value="@g" selected="@(Model.Genre?.Equals(g, StringComparison.OrdinalIgnoreCase) == true)">@g</option>
+            }
+        </select>
+        <button type="submit" class="btn btn-glow">Найти</button>
+        @if (!string.IsNullOrWhiteSpace(Model.Search) || !string.IsNullOrWhiteSpace(Model.Genre))
+        {
+            <a asp-page="/Index" class="btn btn-outline-glm">Сбросить</a>
+        }
+    </form>
+    <a asp-page="/AddEdit" class="btn btn-glow">+ Добавить игру</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Search) || !string.IsNullOrWhiteSpace(Model.Genre))
+{
+    <p class="results-hint">
+        Найдено: <strong>@Model.Games.Count</strong>
+        @if (!string.IsNullOrWhiteSpace(Model.Search))
+        {
+            <span> по запросу «@Model.Search»</span>
+        }
+        @if (!string.IsNullOrWhiteSpace(Model.Genre))
+        {
+            <span> · жанр «@Model.Genre»</span>
+        }
+    </p>
+}
+
+@if (Model.Games.Count == 0)
+{
+    <div class="empty-state">
+        <div class="icon">🎮</div>
+        @if (Model.LibraryTotal == 0)
+        {
+            <h2>Библиотека пуста</h2>
+            <p>Добавьте первую игру — коллекция ждёт вас.</p>
+            <a asp-page="/AddEdit" class="btn btn-glow">Добавить игру</a>
+        }
+        else
+        {
+            <h2>Ничего не найдено</h2>
+            <p>Попробуйте другой запрос или сбросьте фильтры.</p>
+            <a asp-page="/Index" class="btn btn-outline-glm">Сбросить фильтры</a>
+        }
+    </div>
+}
+else
+{
+    <div class="games-grid">
+        @{ var cardIndex = 0; }
+        @foreach (var game in Model.Games)
+        {
+            var tone = ToneForGenre(game.Genre);
+            var delay = Math.Min(cardIndex * 0.05, 0.5).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            cardIndex++;
+            <article class="game-card" style="animation-delay: @(delay)s">
+                <div class="game-card-header">
+                    <h3>@game.Name</h3>
+                    <span class="game-year">@game.Year</span>
+                </div>
+                <span class="badge-genre" data-tone="@tone">@game.Genre</span>
+                <div class="game-meta">
+                    <div><strong>Разработчик:</strong> @game.Developer</div>
+                    <div class="platform-tag">@game.Platform</div>
+                </div>
+                <div class="card-actions">
+                    <a asp-page="/AddEdit" asp-route-id="@game.Id" class="btn btn-edit">Редактировать</a>
+                    <form method="post" asp-page-handler="Delete" class="d-inline"
+                          data-confirm-delete data-game-name="@game.Name">
+                        <input type="hidden" name="id" value="@game.Id" />
+                        <button type="submit" class="btn btn-delete">Удалить</button>
+                    </form>
+                </div>
+            </article>
+        }
+    </div>
+}

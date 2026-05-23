@@ -1,46 +1,28 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace GameLibraryManager.Data
 {
-    /// <summary>
-    /// Модель данных для представления игры в базе данных.
-    /// </summary>
     public class Game
     {
-        /// <summary>
-        /// Уникальный идентификатор игры.
-        /// </summary>
-        [Key]
         public int Id { get; set; }
 
-        /// <summary>
-        /// Название игры.
-        /// </summary>
         [Required]
         [MaxLength(100)]
-        public string Name { get; set; }
+        public string Name { get; set; } = string.Empty;
 
-        /// <summary>
-        /// Жанр игры.
-        /// </summary>
+        [Required]
         [MaxLength(50)]
-        public string Genre { get; set; }
+        public string Genre { get; set; } = string.Empty;
 
-        /// <summary>
-        /// Год выпуска игры.
-        /// </summary>
+        [Range(1970, 2100)]
         public int Year { get; set; }
 
-        /// <summary>
-        /// Разработчик игры.
-        /// </summary>
+        [Required]
         [MaxLength(100)]
-        public string Developer { get; set; }
+        public string Developer { get; set; } = string.Empty;
 
-        /// <summary>
-        /// Платформа, на которой доступна игра.
-        /// </summary>
+        [Required]
         [MaxLength(50)]
-        public string Platform { get; set; }
+        public string Platform { get; set; } = string.Empty;
     }
 }

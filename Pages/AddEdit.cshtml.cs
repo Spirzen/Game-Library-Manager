@@ -16,7 +16,7 @@ namespace GameLibraryManager.Pages
         /// Модель данных игры для формы.
         /// </summary>
         [BindProperty]
-        public GameViewModel Game { get; set; }
+        public GameViewModel Game { get; set; } = new();
 
         /// <summary>
         /// Флаг, указывающий, является ли операция редактированием.
@@ -71,6 +71,8 @@ namespace GameLibraryManager.Pages
         /// <returns>Результат перенаправления на страницу списка игр.</returns>
         public IActionResult OnPost()
         {
+            IsEdit = Game.Id > 0;
+
             if (!ModelState.IsValid)
             {
                 return Page();
@@ -102,6 +104,7 @@ namespace GameLibraryManager.Pages
             }
 
             _context.SaveChanges();
+            TempData["Toast"] = IsEdit ? "Игра обновлена" : "Игра добавлена в библиотеку";
             return RedirectToPage("/Index");
         }
     }
